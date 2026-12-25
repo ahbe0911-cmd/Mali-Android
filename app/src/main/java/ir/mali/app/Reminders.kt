@@ -10,14 +10,29 @@ import java.time.LocalDate
 object Reminders {
     private const val CHANNEL = "installments"
     fun schedule(c: Context) {
+        Store.load(c)
         val prefs = c.getSharedPreferences("reminders", Context.MODE_PRIVATE)
         val now = ZonedDateTime.now(ZONE)
-        var next = now.withHour(prefs.getInt("hour", 9)).withMinute(prefs.getInt("minute", 0)).withSecond(0).withNano(0)
-        if (!next.isAfter(now)) next = next.plusDays(1)
+        val date = now.toLocalDate().toEpochDay()
         val alarm = c.getSystemService(AlarmManager::class.java)
+        val times = Store.items.value.filter { it.paidAt == null && it.due <= date + 1 }.map { item ->
+            val h = prefs.getInt("hour_${item.id}", prefs.getInt("hour", 9))
+            val m = prefs.getInt("minute_${item.id}", prefs.getInt("minute", 0))
+            var next = now.withHour(h).withMinute(m).withSecond(0).withNano(0)
+            if (!next.isAfter(now)) next = next.plusDays(1)
+            next
+        }
+        var daily = now.withHour(prefs.getInt("hour", 9)).withMinute(prefs.getInt("minute", 0)).withSecond(0).withNano(0)
+        if (!daily.isAfter(now)) daily = daily.plusDays(1)
+        val next = (times + daily).minOrNull() ?: daily
         val pi = PendingIntent.getBroadcast(c, 1, Intent(c, ReminderReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         if (alarm.canScheduleExactAlarms()) alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), pi)
         else alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), pi)
+    }
+    fun setItemTime(c: Context, id: Long, hour: Int, minute: Int) {
+        require(hour in 0..23 && minute in 0..59)
+        c.getSharedPreferences("reminders", Context.MODE_PRIVATE).edit().putInt("hour_$id", hour).putInt("minute_$id", minute).apply()
+        schedule(c)
     }
     fun setTime(c: Context, hour: Int, minute: Int) {
         require(hour in 0..23 && minute in 0..59)
@@ -30,7 +45,13 @@ object Reminders {
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "یادآوری اقساط", NotificationManager.IMPORTANCE_HIGH))
         if (c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val date = LocalDate.now(ZONE).toEpochDay()
+        val prefs = c.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+        val now = ZonedDateTime.now(ZONE)
         Store.items.value.filter { it.paidAt == null && it.due <= date }.forEach { item ->
+            val h = prefs.getInt("hour_${item.id}", prefs.getInt("hour", 9))
+            val m = prefs.getInt("minute_${item.id}", prefs.getInt("minute", 0))
+            if (now.hour * 60 + now.minute < h * 60 + m || prefs.getLong("notified_${item.id}", -1) == date) return@forEach
+            prefs.edit().putLong("notified_${item.id}", date).apply()
             val id = item.id.hashCode()
             val open = PendingIntent.getActivity(c, id, Intent(c, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val action = Intent(c, ReminderReceiver::class.java).setAction("ir.mali.app.PAID").putExtra("id", item.id).setData(android.net.Uri.parse("mali://paid/${item.id}"))
