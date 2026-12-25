@@ -36,6 +36,7 @@ fun FinanceScreen() {
             restoreText = text
         }.onFailure { error = "فایل پشتیبان نامعتبر است" }
     }
+    var reminderItem by remember { mutableStateOf<Item?>(null) }
     var settings by remember { mutableStateOf(false) }
     val balance = Installments.balance(records, month)
     fun move(delta: Int) {
@@ -49,7 +50,7 @@ fun FinanceScreen() {
                     item {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("مالی", style = MaterialTheme.typography.headlineMedium)
-                            TextButton(onClick = { settings = true }) { Text("یادآوری") }
+                            TextButton(onClick = { reminderItem = null; settings = true }) { Text("یادآوری") }
                         }
                     }
                     item {
@@ -113,6 +114,7 @@ fun FinanceScreen() {
                                     TextButton(onClick = { runCatching { Installments.setPaid(c, record.id, !paid) }.onFailure { error = "خطا در ذخیره" } }) { Text(if (paid) "لغو پرداخت" else "ثبت پرداخت") }
                                     TextButton(onClick = { editing = record; form = true }) { Text("ویرایش") }
                                     TextButton(onClick = { removing = record }) { Text("حذف") }
+                                    TextButton(onClick = { reminderItem = record; settings = true }) { Text("آلارم") }
                                 }
                             }
                         }
@@ -148,7 +150,7 @@ fun FinanceScreen() {
                             require(p.size == 3)
                             Installments.add(c, title, bank, value, J(p[0], p[1], p[2]), requireNotNull(number(count)).toInt())
                         } else Installments.change(c, target.id, title, value, future)
-                    }.onSuccess { form = false }.onFailure { invalid = true }
+                    }.onSuccess { Reminders.schedule(c); form = false }.onFailure { invalid = true }
                 }) { Text("ذخیره") } }, dismissButton = { TextButton(onClick = { form = false }) { Text("انصراف") } })
             }
             removing?.let { record ->
@@ -158,13 +160,13 @@ fun FinanceScreen() {
             }
             if (settings) {
                 val prefs = c.getSharedPreferences("reminders", 0)
-                var hour by remember { mutableStateOf(prefs.getInt("hour", 9).toString()) }
-                var minute by remember { mutableStateOf(prefs.getInt("minute", 0).toString()) }
+                var hour by remember { mutableStateOf(prefs.getInt("hour_${reminderItem?.id}", prefs.getInt("hour", 9)).toString()) }
+                var minute by remember { mutableStateOf(prefs.getInt("minute_${reminderItem?.id}", prefs.getInt("minute", 0)).toString()) }
                 AlertDialog(onDismissRequest = { settings = false }, title = { Text("ساعت یادآوری") }, text = { Column {
                     OutlinedTextField(hour, { hour = it }, label = { Text("ساعت") })
                     OutlinedTextField(minute, { minute = it }, label = { Text("دقیقه") })
                 } }, confirmButton = { TextButton(onClick = {
-                    runCatching { Reminders.setTime(c, requireNotNull(number(hour)).toInt(), requireNotNull(number(minute)).toInt()) }.onSuccess { settings = false }.onFailure { error = "ساعت نامعتبر" }
+                    runCatching { val h = requireNotNull(number(hour)).toInt(); val m = requireNotNull(number(minute)).toInt(); val target = reminderItem; if (target == null) Reminders.setTime(c, h, m) else Reminders.setItemTime(c, target.id, h, m) }.onSuccess { settings = false }.onFailure { error = "ساعت نامعتبر" }
                 }) { Text("ذخیره") } }, dismissButton = { TextButton(onClick = { settings = false }) { Text("انصراف") } })
             }
             restoreText?.let { backup ->
