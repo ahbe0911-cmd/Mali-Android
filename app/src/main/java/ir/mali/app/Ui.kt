@@ -133,6 +133,7 @@ fun FinanceScreen() {
                     if (tab == 4) item {
                         Column {
                             Text("تنظیمات مالی", style = MaterialTheme.typography.titleLarge)
+                            SecuritySetting()
                             Text("ظاهر برنامه", style = MaterialTheme.typography.titleMedium)
                             listOf("system" to "مطابق گوشی", "light" to "روشن", "dark" to "تیره").forEach { (value, label) ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -414,5 +415,23 @@ private fun BankMark(bank: String) {
     val tint = bankTint(bank)
     Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = .12f)), contentAlignment = Alignment.Center) {
         MaliIcon("bank", tint)
+    }
+}
+
+@Composable
+private fun SecuritySetting() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("security", 0) }
+    var enabled by remember { mutableStateOf(prefs.getBoolean("lock", false)) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("قفل اثر انگشت یا رمز گوشی", Modifier.weight(1f))
+        Switch(checked = enabled, onCheckedChange = { value ->
+            val manager = context.getSystemService(android.hardware.biometrics.BiometricManager::class.java)
+            val methods = android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG or android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            if (!value || manager.canAuthenticate(methods) == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS) {
+                enabled = value
+                prefs.edit().putBoolean("lock", value).apply()
+            } else android.widget.Toast.makeText(context, "ابتدا قفل گوشی را فعال کنید", android.widget.Toast.LENGTH_LONG).show()
+        })
     }
 }
