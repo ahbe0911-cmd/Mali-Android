@@ -16,6 +16,6 @@ class MainActivity : ComponentActivity() {
    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 101)
   }
   Reminders.schedule(this)
-  setContent { MaterialTheme { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("مالی") } } }
+  setContent { FinanceScreen() }
  }
 }
