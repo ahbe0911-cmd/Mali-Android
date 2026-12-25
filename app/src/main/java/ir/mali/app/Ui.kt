@@ -44,7 +44,7 @@ fun FinanceScreen() {
         if (n / 12 in 1300..1470) { month = J(n / 12, n % 12 + 1, 1); selectedDay = null }
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF006B58), surface = Color(0xFFF7FAF8))) {
+        MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF006B58), surface = Color(0xFFF7FAF8)), typography = maliTypography()) {
             Scaffold(floatingActionButton = { FloatingActionButton(onClick = { editing = null; form = true }) { Text("+") } }) { padding ->
                 LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 90.dp, top = 12.dp)) {
                     item {
