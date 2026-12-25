@@ -1,6 +1,7 @@
 package ir.mali.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,6 +32,9 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun FinanceScreen() {
     val c = LocalContext.current
+    val appearance = remember { c.getSharedPreferences("appearance", 0) }
+    var themeMode by remember { mutableStateOf(appearance.getString("theme", "system") ?: "system") }
+    val dark = themeMode == "dark" || (themeMode == "system" && isSystemInDarkTheme())
     val records by Store.items.collectAsState()
     var month by remember { mutableStateOf(Jalali.from(today()).copy(d = 1)) }
     var form by remember { mutableStateOf(false) }
@@ -63,7 +67,7 @@ fun FinanceScreen() {
         if (n / 12 in 1300..1470) { month = J(n / 12, n % 12 + 1, 1); selectedDay = null }
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF006B58), surface = Color.White, background = Color(0xFFF3F6F5), surfaceVariant = Color(0xFFEAF0ED), primaryContainer = Color(0xFF006B58), onPrimaryContainer = Color.White), typography = maliTypography()) {
+        MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Color(0xFF80D9BD), onPrimary = Color(0xFF00382D), background = Color(0xFF101A18), surface = Color(0xFF192723), surfaceVariant = Color(0xFF253832), onSurface = Color(0xFFE2EFE9), onSurfaceVariant = Color(0xFFB8CDC3), primaryContainer = Color(0xFF006B58), onPrimaryContainer = Color.White) else lightColorScheme(primary = Color(0xFF006B58), surface = Color.White, background = Color(0xFFF3F6F5), surfaceVariant = Color(0xFFEAF0ED), primaryContainer = Color(0xFF006B58), onPrimaryContainer = Color.White), typography = maliTypography()) {
             Scaffold(bottomBar = {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                     listOf("امروز","وام‌ها","تقویم","آینده","تنظیمات").forEachIndexed { index, label ->
@@ -74,7 +78,7 @@ fun FinanceScreen() {
                 LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 90.dp, top = 4.dp)) {
                     item {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("مالی", style = MaterialTheme.typography.headlineSmall, color = Color(0xFF006B58))
+                            Text("مالی", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.weight(1f))
                             IconButton(onClick = { reminderItem = null; settings = true }) { MaliIcon("bell") }
                             Box {
@@ -129,6 +133,13 @@ fun FinanceScreen() {
                     if (tab == 4) item {
                         Column {
                             Text("تنظیمات مالی", style = MaterialTheme.typography.titleLarge)
+                            Text("ظاهر برنامه", style = MaterialTheme.typography.titleMedium)
+                            listOf("system" to "مطابق گوشی", "light" to "روشن", "dark" to "تیره").forEach { (value, label) ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(selected = themeMode == value, onClick = { themeMode = value; appearance.edit().putString("theme", value).apply() })
+                                    Text(label)
+                                }
+                            }
                             TextButton(onClick = { reminderItem = null; settings = true }) { Text("تنظیم یادآوری") }
                             TextButton(onClick = { export.launch("mali-backup.json") }) { Text("پشتیبان‌گیری") }
                             TextButton(onClick = { restore.launch(arrayOf("application/json", "text/plain")) }) { Text("بازیابی اطلاعات") }
@@ -153,9 +164,9 @@ fun FinanceScreen() {
                                     repeat(7) { col ->
                                         val day = week * 7 + col - first + 1
                                         if (day in 1..days) {
-                                            Surface(onClick = { selectedDay = if (selectedDay == day) null else day }, modifier = Modifier.weight(1f).padding(2.dp), color = if (selectedDay == day) Color(0xFFB9E6D3) else if (current.monthIndex == month.monthIndex && current.d == day) Color(0xFFE0F2EA) else MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small) {
+                                            Surface(onClick = { selectedDay = if (selectedDay == day) null else day }, modifier = Modifier.weight(1f).padding(2.dp), color = if (selectedDay == day) MaterialTheme.colorScheme.primaryContainer else if (current.monthIndex == month.monthIndex && current.d == day) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small) {
                                                 Column(Modifier.height(46.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                                    Text(fa(day.toString()), color = if (day in dueDays) Color(0xFFB3261E) else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium)
+                                                    Text(fa(day.toString()), color = if (selectedDay == day) MaterialTheme.colorScheme.onPrimaryContainer else if (day in dueDays) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium)
                                                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                                         monthRecords.filter { it.date.d == day }.distinctBy { it.bank }.take(4).forEach { record ->
                                                             Box(Modifier.size(5.dp).clip(RoundedCornerShape(50)).background(bankTint(record.bank)))
@@ -184,13 +195,13 @@ fun FinanceScreen() {
                     if ((tab == 0 || tab == 2) && Installments.monthly(records, month).isEmpty()) item { Text("قسطی برای این ماه ثبت نشده است.") }
                     if (tab == 0 || tab == 2) items(Installments.monthly(records, month).filter { selectedDay == null || it.date.d == selectedDay }, key = { it.id }) { record ->
                         val paid = record.paidAt != null
-                        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
                             Column(Modifier.fillMaxWidth().padding(10.dp).animateContentSize()) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { BankMark(record.bank); Spacer(Modifier.width(8.dp)); Text(record.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                     Text(if (paid) "پرداخت شد" else "پرداخت نشده", color = if (paid) Color(0xFF08783E) else Color(0xFFB3261E))
                                 }
-                                Text(record.bank + "  •  " + dateText(record.date), style = MaterialTheme.typography.labelMedium, color = Color(0xFF65756E))
+                                Text(record.bank + "  •  " + dateText(record.date), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(money(record.amount), style = MaterialTheme.typography.titleMedium)
                                 Text(rial(record.amount), style = MaterialTheme.typography.bodySmall)
                                 Row {
@@ -301,7 +312,7 @@ fun FinanceScreen() {
 }
 
 @Composable
-private fun MaliIcon(name: String, tint: Color = Color(0xFF006B58)) {
+private fun MaliIcon(name: String, tint: Color = MaterialTheme.colorScheme.primary) {
     Canvas(Modifier.size(22.dp)) {
         fun line(x: Float, y: Float, a: Float, b: Float) = drawLine(tint, Offset(size.width*x, size.height*y), Offset(size.width*a, size.height*b), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
         when(name) {
@@ -348,7 +359,7 @@ private fun MonthlyCharts(records: List<Item>, month: J) {
     val days = Jalali.length(month.y, month.m)
     val daily = (1..days).map { day -> records.filter { it.date.d == day } }
     val maximum = daily.maxOfOrNull { list -> list.sumOf { it.amount } }?.coerceAtLeast(1L) ?: 1L
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("وضعیت پرداخت ماه", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
