@@ -12,6 +12,10 @@ class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   Store.load(this)
+  if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+   requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 101)
+  }
+  Reminders.schedule(this)
   setContent { MaterialTheme { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("مالی") } } }
  }
 }
