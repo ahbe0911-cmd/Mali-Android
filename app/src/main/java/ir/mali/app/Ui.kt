@@ -122,7 +122,7 @@ fun FinanceScreen() {
                             }
                         }
                     }
-                    if (tab == 0) item { MonthlyCharts(Installments.monthly(records, month), month) }
+                    if (tab == 3) item { MonthlyCharts(Installments.monthly(records, month), month) }
                     if (tab == 1) items(records.groupBy { it.series }.values.toList(), key = { "series_" + it.first().series }) { group ->
                         LoanSummary(group, onClick = { loanDetail = group.first().series })
                     }
@@ -135,6 +135,8 @@ fun FinanceScreen() {
                             Text("تنظیمات مالی", style = MaterialTheme.typography.titleLarge)
                             SecuritySetting()
                             TextButton(onClick = { (c as? MainActivity)?.showReminderSetup() }) { Text("مجوزها و صدای یادآوری") }
+                            TextButton(onClick = { (c as? MainActivity)?.testAlarm() }) { Text("آزمایش آلارم پس از ۱۵ ثانیه") }
+                            TextButton(onClick = { (c as? MainActivity)?.batterySettings() }) { Text("بهینه‌سازی باتری") }
                             Text("ظاهر برنامه", style = MaterialTheme.typography.titleMedium)
                             listOf("system" to "مطابق گوشی", "light" to "روشن", "dark" to "تیره").forEach { (value, label) ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -248,6 +250,7 @@ fun FinanceScreen() {
                 var date by remember { mutableStateOf(dateText(target?.date ?: selectedDay?.let { month.copy(d = it) } ?: Jalali.from(today()))) }
                 var count by remember { mutableStateOf("1") }
                 var interval by remember { mutableStateOf("1") }
+                var repeatMode by remember { mutableIntStateOf(1) }
                 var previouslyPaid by remember { mutableStateOf("0") }
                 var future by remember { mutableStateOf(false) }
                 var invalid by remember { mutableStateOf(false) }
@@ -268,9 +271,15 @@ fun FinanceScreen() {
                                 }
                             }
                             OutlinedTextField(date, { date = it }, label = { Text("تاریخ شمسی سال/ماه/روز") }, singleLine = true)
-                            OutlinedTextField(count, { count = it }, label = { Text("تعداد کل اقساط") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                            OutlinedTextField(interval, { interval = it }, label = { Text("فاصله بازپرداخت (ماه)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                            OutlinedTextField(previouslyPaid, { previouslyPaid = it }, label = { Text("تعداد اقساط قبلاً پرداخت‌شده") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            Text("تکرار سررسید", style = MaterialTheme.typography.titleMedium)
+                            listOf("فقط یک بار", "هر ماه — تعداد مشخص", "هر ماه — نامحدود").forEachIndexed { index, label ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(selected = repeatMode == index, onClick = { repeatMode = index })
+                                    Text(label)
+                                }
+                            }
+                            if (repeatMode == 1) OutlinedTextField(count, { count = it }, label = { Text("تعداد اقساط") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            if (repeatMode != 0) Text("در ماه کوتاه‌تر، آخرین روز ماه", style = MaterialTheme.typography.labelSmall)
                         } else Row { Checkbox(future, { future = it }); Text("اقساط آینده نیز تغییر کنند") }
                         if (invalid) Text("اطلاعات را بررسی کنید", color = MaterialTheme.colorScheme.error)
                     }
@@ -280,7 +289,7 @@ fun FinanceScreen() {
                         if (target == null) {
                             val p = date.split("/").map { requireNotNull(number(it)).toInt() }
                             require(p.size == 3)
-                            Installments.add(c, title, bank, value, J(p[0], p[1], p[2]), requireNotNull(number(count)).toInt(), requireNotNull(number(previouslyPaid)).toInt(), requireNotNull(number(interval)).toInt())
+                            Installments.add(c, title, bank, value, J(p[0], p[1], p[2]), if (repeatMode == 1) requireNotNull(number(count)).toInt() else 1, 0, 1, repeatMode == 2)
                         } else Installments.change(c, target.id, title, value, future)
                     }.onSuccess { Reminders.schedule(c); form = false }.onFailure { invalid = true }
                 }) { Text("ذخیره") } }, dismissButton = { TextButton(onClick = { form = false }) { Text("انصراف") } })
