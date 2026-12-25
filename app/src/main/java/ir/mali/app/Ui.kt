@@ -175,6 +175,10 @@ fun FinanceScreen() {
                 var hour by remember { mutableStateOf(prefs.getInt("hour_${reminderItem?.id}", prefs.getInt("hour", 9)).toString()) }
                 var minute by remember { mutableStateOf(prefs.getInt("minute_${reminderItem?.id}", prefs.getInt("minute", 0)).toString()) }
                 AlertDialog(onDismissRequest = { settings = false }, title = { Text("ساعت یادآوری") }, text = { Column {
+                    if (!c.getSystemService(android.app.AlarmManager::class.java).canScheduleExactAlarms()) {
+                        Text("برای یادآوری دقیق، مجوز آلارم را فعال کنید.")
+                        TextButton(onClick = { runCatching { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:" + c.packageName))) }.onFailure { error = "تنظیمات مجوز در دسترس نیست" } }) { Text("فعال‌سازی آلارم دقیق") }
+                    }
                     OutlinedTextField(hour, { hour = it }, label = { Text("ساعت") })
                     OutlinedTextField(minute, { minute = it }, label = { Text("دقیقه") })
                 } }, confirmButton = { TextButton(onClick = {
