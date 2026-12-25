@@ -134,6 +134,7 @@ fun FinanceScreen() {
                         Column {
                             Text("تنظیمات مالی", style = MaterialTheme.typography.titleLarge)
                             SecuritySetting()
+                            TextButton(onClick = { (c as? MainActivity)?.showReminderSetup() }) { Text("مجوزها و صدای یادآوری") }
                             Text("ظاهر برنامه", style = MaterialTheme.typography.titleMedium)
                             listOf("system" to "مطابق گوشی", "light" to "روشن", "dark" to "تیره").forEach { (value, label) ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -165,7 +166,7 @@ fun FinanceScreen() {
                                     repeat(7) { col ->
                                         val day = week * 7 + col - first + 1
                                         if (day in 1..days) {
-                                            Surface(onClick = { selectedDay = if (selectedDay == day) null else day }, modifier = Modifier.weight(1f).padding(2.dp), color = if (selectedDay == day) MaterialTheme.colorScheme.primaryContainer else if (current.monthIndex == month.monthIndex && current.d == day) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small) {
+                                            Surface(onClick = { selectedDay = day; editing = null; form = true }, modifier = Modifier.weight(1f).padding(2.dp), color = if (selectedDay == day) MaterialTheme.colorScheme.primaryContainer else if (current.monthIndex == month.monthIndex && current.d == day) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small) {
                                                 Column(Modifier.height(46.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                                     Text(fa(day.toString()), color = if (selectedDay == day) MaterialTheme.colorScheme.onPrimaryContainer else if (day in dueDays) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium)
                                                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -244,7 +245,7 @@ fun FinanceScreen() {
                 var title by remember { mutableStateOf(target?.title ?: "") }
                 var bank by remember { mutableStateOf(target?.bank ?: "") }
                 var amount by remember { mutableStateOf(target?.amount?.toString() ?: "") }
-                var date by remember { mutableStateOf(dateText(target?.date ?: Jalali.from(today()))) }
+                var date by remember { mutableStateOf(dateText(target?.date ?: selectedDay?.let { month.copy(d = it) } ?: Jalali.from(today()))) }
                 var count by remember { mutableStateOf("1") }
                 var interval by remember { mutableStateOf("1") }
                 var previouslyPaid by remember { mutableStateOf("0") }
