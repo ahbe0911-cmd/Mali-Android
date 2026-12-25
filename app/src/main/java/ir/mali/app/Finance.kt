@@ -40,7 +40,7 @@ object Jalali {
 }
 data class Item(
     val id: Long, val series: Long, val title: String, val bank: String,
-    val amount: Long, val due: Long, val paidAt: Long? = null
+    val amount: Long, val due: Long, val paidAt: Long? = null, val repeatDay: Int = 0
 ) {
     val date: J get() = Jalali.from(LocalDate.ofEpochDay(due))
 }
