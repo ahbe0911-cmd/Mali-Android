@@ -1,6 +1,10 @@
 package ir.mali.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -33,6 +37,7 @@ fun FinanceScreen() {
     var editing by remember { mutableStateOf<Item?>(null) }
     var removing by remember { mutableStateOf<Item?>(null) }
     var error by remember { mutableStateOf("") }
+    var loanDetail by remember { mutableStateOf<Long?>(null) }
     var tab by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
     var calendar by remember { mutableStateOf(false) }
@@ -115,7 +120,7 @@ fun FinanceScreen() {
                     }
                     if (tab == 0) item { MonthlyCharts(Installments.monthly(records, month), month) }
                     if (tab == 1) items(records.groupBy { it.series }.values.toList(), key = { "series_" + it.first().series }) { group ->
-                        LoanSummary(group)
+                        LoanSummary(group, onClick = { loanDetail = group.first().series })
                     }
                     if (tab == 3) items((0..11).map { offset -> val n = month.monthIndex + offset; J(n / 12, n % 12 + 1, 1) }.filter { it.y <= 1470 }) { future ->
                         val b = Installments.balance(records, future)
@@ -174,6 +179,29 @@ fun FinanceScreen() {
                     }
                 }
             }
+            loanDetail?.let { series ->
+                val group = records.filter { it.series == series }.sortedBy { it.due }
+                if (group.isNotEmpty()) AlertDialog(onDismissRequest = { loanDetail = null }, title = { Text("جزئیات وام") }, text = {
+                    Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LoanSummary(group, onClick = {})
+                        Text("جمع اقساط: " + money(group.sumOf { it.amount }))
+                        Text(rial(group.sumOf { it.amount }), style = MaterialTheme.typography.labelSmall)
+                        group.forEach { record ->
+                            HorizontalDivider()
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(dateText(record.date))
+                                    Text(money(record.amount))
+                                    Text(rial(record.amount), style = MaterialTheme.typography.labelSmall)
+                                }
+                                Checkbox(checked = record.paidAt != null, onCheckedChange = { value -> runCatching { Installments.setPaid(c, record.id, value) }.onFailure { error = "خطا در ذخیره" } })
+                                IconButton(onClick = { loanDetail = null; editing = record; form = true }) { MaliIcon("edit") }
+                                IconButton(onClick = { loanDetail = null; removing = record }) { MaliIcon("trash") }
+                            }
+                        }
+                    }
+                }, confirmButton = { TextButton(onClick = { loanDetail = null }) { Text("بستن") } })
+            }
             if (form) {
                 val target = editing
                 var title by remember { mutableStateOf(target?.title ?: "") }
@@ -181,12 +209,14 @@ fun FinanceScreen() {
                 var amount by remember { mutableStateOf(target?.amount?.toString() ?: "") }
                 var date by remember { mutableStateOf(dateText(target?.date ?: Jalali.from(today()))) }
                 var count by remember { mutableStateOf("1") }
+                var interval by remember { mutableStateOf("1") }
+                var previouslyPaid by remember { mutableStateOf("0") }
                 var future by remember { mutableStateOf(false) }
                 var invalid by remember { mutableStateOf(false) }
                 AlertDialog(onDismissRequest = { form = false }, title = { Text(if (target == null) "ثبت قسط" else "ویرایش قسط") }, text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedTextField(title, { title = it }, label = { Text("عنوان") }, singleLine = true)
-                        OutlinedTextField(amount, { amount = it }, label = { Text("مبلغ تومان") }, singleLine = true)
+                        OutlinedTextField(amount, { amount = it }, label = { Text("مبلغ قسط (تومان)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                         number(amount)?.takeIf { it in 1..1_000_000_000_000L }?.let { Text(rial(it)) }
                         if (target == null) {
                             OutlinedTextField(bank, { bank = it }, label = { Text("بانک") }, singleLine = true)
@@ -200,7 +230,9 @@ fun FinanceScreen() {
                                 }
                             }
                             OutlinedTextField(date, { date = it }, label = { Text("تاریخ شمسی سال/ماه/روز") }, singleLine = true)
-                            OutlinedTextField(count, { count = it }, label = { Text("تعداد ماه") }, singleLine = true)
+                            OutlinedTextField(count, { count = it }, label = { Text("تعداد کل اقساط") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            OutlinedTextField(interval, { interval = it }, label = { Text("فاصله بازپرداخت (ماه)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            OutlinedTextField(previouslyPaid, { previouslyPaid = it }, label = { Text("تعداد اقساط قبلاً پرداخت‌شده") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                         } else Row { Checkbox(future, { future = it }); Text("اقساط آینده نیز تغییر کنند") }
                         if (invalid) Text("اطلاعات را بررسی کنید", color = MaterialTheme.colorScheme.error)
                     }
@@ -210,7 +242,7 @@ fun FinanceScreen() {
                         if (target == null) {
                             val p = date.split("/").map { requireNotNull(number(it)).toInt() }
                             require(p.size == 3)
-                            Installments.add(c, title, bank, value, J(p[0], p[1], p[2]), requireNotNull(number(count)).toInt())
+                            Installments.add(c, title, bank, value, J(p[0], p[1], p[2]), requireNotNull(number(count)).toInt(), requireNotNull(number(previouslyPaid)).toInt(), requireNotNull(number(interval)).toInt())
                         } else Installments.change(c, target.id, title, value, future)
                     }.onSuccess { Reminders.schedule(c); form = false }.onFailure { invalid = true }
                 }) { Text("ذخیره") } }, dismissButton = { TextButton(onClick = { form = false }) { Text("انصراف") } })
@@ -264,12 +296,12 @@ private fun MaliIcon(name: String, tint: Color = Color(0xFF006B58)) {
 }
 
 @Composable
-private fun LoanSummary(group: List<Item>) {
+private fun LoanSummary(group: List<Item>, onClick: () -> Unit) {
     val first = group.first()
     val total = group.sumOf { it.amount }
     val paid = group.filter { it.paidAt != null }.sumOf { it.amount }
     val tint = bankTint(first.bank)
-    Card(colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = .09f))) {
+    Card(onClick = onClick, colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = .09f))) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) { BankMark(first.bank); Spacer(Modifier.width(8.dp)); Text(first.bank, color = tint, style = MaterialTheme.typography.titleMedium) }
             Text(first.title)
