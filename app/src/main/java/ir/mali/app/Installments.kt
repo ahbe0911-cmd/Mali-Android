@@ -8,10 +8,16 @@ data class MonthlyBalance(val total: Long, val paid: Long) {
 }
 
 object Installments {
-    fun add(c: Context, title: String, bank: String, amount: Long, first: J, count: Int) {
+    fun add(c: Context, title: String, bank: String, amount: Long, first: J, count: Int, alreadyPaid: Int = 0, interval: Int = 1) {
         Store.update(c) { list ->
             val series = maxOf(System.currentTimeMillis(), (list.maxOfOrNull { it.series } ?: 0L) + 1)
-            list + schedule(series, title, bank, amount, first, count, 0, System.currentTimeMillis())
+            require(interval in 1..12)
+            list + schedule(series, title, bank, amount, first, count, alreadyPaid, System.currentTimeMillis()).mapIndexed { i, item ->
+                val n = first.monthIndex + i * interval
+                val y = n / 12
+                val m = n % 12 + 1
+                item.copy(due = Jalali.toDate(J(y, m, minOf(first.d, Jalali.length(y, m)))).toEpochDay())
+            }
         }
     }
 
