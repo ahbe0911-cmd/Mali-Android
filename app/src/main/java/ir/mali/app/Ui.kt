@@ -33,6 +33,7 @@ fun FinanceScreen() {
     var editing by remember { mutableStateOf<Item?>(null) }
     var removing by remember { mutableStateOf<Item?>(null) }
     var error by remember { mutableStateOf("") }
+    var tab by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
     var calendar by remember { mutableStateOf(false) }
     var selectedDay by remember { mutableStateOf<Int?>(null) }
@@ -58,7 +59,13 @@ fun FinanceScreen() {
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF006B58), surface = Color.White, background = Color(0xFFF3F6F5), surfaceVariant = Color(0xFFEAF0ED), primaryContainer = Color(0xFF006B58), onPrimaryContainer = Color.White), typography = maliTypography()) {
-            Scaffold(floatingActionButton = { ExtendedFloatingActionButton(onClick = { editing = null; form = true }, icon = { MaliIcon("plus", Color.White) }, text = { Text("قسط جدید") }, containerColor = Color(0xFF006B58), contentColor = Color.White) }) { padding ->
+            Scaffold(bottomBar = {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    listOf("امروز","وام‌ها","تقویم","آینده","تنظیمات").forEachIndexed { index, label ->
+                        NavigationBarItem(selected = tab == index, onClick = { tab = index; selectedDay = null; calendar = index == 2 }, icon = { MaliIcon(listOf("calendar","bank","calendar","chart","settings")[index]) }, label = { Text(label, style = MaterialTheme.typography.labelSmall) })
+                    }
+                }
+            }, floatingActionButton = { ExtendedFloatingActionButton(onClick = { editing = null; form = true }, icon = { MaliIcon("plus", Color.White) }, text = { Text("قسط جدید") }, containerColor = Color(0xFF006B58), contentColor = Color.White) }) { padding ->
                 LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 90.dp, top = 4.dp)) {
                     item {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -81,7 +88,7 @@ fun FinanceScreen() {
                             IconButton(onClick = { move(1) }) { MaliIcon("left") }
                         }
                     }
-                    item {
+                    if (tab == 0) item {
                         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(Color(0xFF004D40), Color(0xFF00866D)))).padding(14.dp).animateContentSize()) {
                             Text("مانده اقساط ماه", color = Color(0xFFBDEBDD), style = MaterialTheme.typography.labelMedium)
                             AnimatedContent(targetState = balance.remaining, label = "balance") { amount ->
@@ -106,7 +113,22 @@ fun FinanceScreen() {
                             }
                         }
                     }
-                    if (calendar) item {
+                    if (tab == 1) items(records.groupBy { it.series }.values.toList(), key = { "series_" + it.first().series }) { group ->
+                        LoanSummary(group)
+                    }
+                    if (tab == 3) items((0..11).map { offset -> val n = month.monthIndex + offset; J(n / 12, n % 12 + 1, 1) }.filter { it.y <= 1470 }) { future ->
+                        val b = Installments.balance(records, future)
+                        Card { Column(Modifier.fillMaxWidth().padding(12.dp)) { Text(dateText(future)); Text(money(b.remaining)); Text(rial(b.remaining), style = MaterialTheme.typography.labelSmall) } }
+                    }
+                    if (tab == 4) item {
+                        Column {
+                            Text("تنظیمات مالی", style = MaterialTheme.typography.titleLarge)
+                            TextButton(onClick = { reminderItem = null; settings = true }) { Text("تنظیم یادآوری") }
+                            TextButton(onClick = { export.launch("mali-backup.json") }) { Text("پشتیبان‌گیری") }
+                            TextButton(onClick = { restore.launch(arrayOf("application/json", "text/plain")) }) { Text("بازیابی اطلاعات") }
+                        }
+                    }
+                    if (calendar && (tab == 0 || tab == 2)) item {
                         val first = (Jalali.toDate(month).dayOfWeek.value + 1) % 7
                         val days = Jalali.length(month.y, month.m)
                         val dueDays = Installments.monthly(records, month).filter { it.paidAt == null }.map { it.date.d }.toSet()
@@ -127,9 +149,9 @@ fun FinanceScreen() {
                             TextButton(onClick = { selectedDay = null }) { Text("نمایش همه اقساط ماه") }
                         }
                     }
-                    item { Text("اقساط ماه", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 4.dp)) }
-                    if (Installments.monthly(records, month).isEmpty()) item { Text("قسطی برای این ماه ثبت نشده است.") }
-                    items(Installments.monthly(records, month).filter { selectedDay == null || it.date.d == selectedDay }, key = { it.id }) { record ->
+                    if (tab == 0 || tab == 2) item { Text("اقساط ماه", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 4.dp)) }
+                    if ((tab == 0 || tab == 2) && Installments.monthly(records, month).isEmpty()) item { Text("قسطی برای این ماه ثبت نشده است.") }
+                    if (tab == 0 || tab == 2) items(Installments.monthly(records, month).filter { selectedDay == null || it.date.d == selectedDay }, key = { it.id }) { record ->
                         val paid = record.paidAt != null
                         Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
                             Column(Modifier.fillMaxWidth().padding(10.dp).animateContentSize()) {
@@ -225,6 +247,8 @@ private fun MaliIcon(name: String, tint: Color = Color(0xFF006B58)) {
     Canvas(Modifier.size(22.dp)) {
         fun line(x: Float, y: Float, a: Float, b: Float) = drawLine(tint, Offset(size.width*x, size.height*y), Offset(size.width*a, size.height*b), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
         when(name) {
+            "chart" -> { line(.2f,.8f,.2f,.5f); line(.5f,.8f,.5f,.2f); line(.8f,.8f,.8f,.4f) }
+            "settings" -> { drawCircle(tint, size.minDimension*.3f, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())); drawCircle(tint, size.minDimension*.1f); line(.5f,.02f,.5f,.2f); line(.5f,.8f,.5f,.98f); line(.02f,.5f,.2f,.5f); line(.8f,.5f,.98f,.5f) }
             "plus" -> { line(.2f,.5f,.8f,.5f); line(.5f,.2f,.5f,.8f) }
             "left" -> { line(.65f,.2f,.35f,.5f); line(.35f,.5f,.65f,.8f) }
             "right" -> { line(.35f,.2f,.65f,.5f); line(.65f,.5f,.35f,.8f) }
@@ -234,6 +258,30 @@ private fun MaliIcon(name: String, tint: Color = Color(0xFF006B58)) {
             "edit" -> { line(.2f,.8f,.7f,.3f); line(.3f,.9f,.8f,.4f); line(.7f,.3f,.8f,.4f); line(.2f,.8f,.2f,.9f); line(.2f,.9f,.3f,.9f) }
             "calendar" -> { line(.15f,.25f,.85f,.25f); line(.15f,.25f,.15f,.85f); line(.85f,.25f,.85f,.85f); line(.15f,.85f,.85f,.85f); line(.15f,.45f,.85f,.45f); line(.35f,.1f,.35f,.3f); line(.65f,.1f,.65f,.3f) }
             else -> { line(.1f,.35f,.5f,.1f); line(.5f,.1f,.9f,.35f); line(.1f,.4f,.9f,.4f); line(.1f,.85f,.9f,.85f); for (x in listOf(.25f,.5f,.75f)) line(x,.5f,x,.75f) }
+        }
+    }
+}
+
+@Composable
+private fun LoanSummary(group: List<Item>) {
+    val first = group.first()
+    val total = group.sumOf { it.amount }
+    val paid = group.filter { it.paidAt != null }.sumOf { it.amount }
+    val tint = when {
+        first.bank.contains("ملت") -> Color(0xFFB3261E)
+        first.bank.contains("رسالت") -> Color(0xFF007A9E)
+        first.bank.contains("مهر") -> Color(0xFF548B32)
+        first.bank.contains("ملی") -> Color(0xFF936B16)
+        else -> Color(0xFF006B58)
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = .09f))) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) { MaliIcon("bank", tint); Spacer(Modifier.width(8.dp)); Text(first.bank, color = tint, style = MaterialTheme.typography.titleMedium) }
+            Text(first.title)
+            Text("مانده: " + money(total - paid), style = MaterialTheme.typography.titleMedium)
+            Text(rial(total - paid), style = MaterialTheme.typography.labelSmall)
+            LinearProgressIndicator(progress = { if (total == 0L) 0f else paid.toFloat()/total }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), color = tint)
+            Text("پایان: " + dateText(group.maxBy { it.due }.date), style = MaterialTheme.typography.labelSmall)
         }
     }
 }
