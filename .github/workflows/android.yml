@@ -1,0 +1,28 @@
+name: Android
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KS_B64: ${{ secrets.MALI_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - run: sdkmanager "platforms;android-36"
+      - run: gradle testDebugUnitTest assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: mali-debug, path: app/build/outputs/apk/debug/app-debug.apk }
+      - name: Signed release
+        if: env.KS_B64 != ''
+        env:
+          KS_PASS: ${{ secrets.MALI_KS_PASS }}
+          KEY_PASS: ${{ secrets.MALI_KEY_PASS }}
+        run: |
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/mali.jks"
+          KEYSTORE_FILE="$RUNNER_TEMP/mali.jks" gradle assembleRelease
+      - if: env.KS_B64 != ''
+        uses: actions/upload-artifact@v4
+        with: { name: mali-release, path: app/build/outputs/apk/release/app-release.apk }
