@@ -20,12 +20,27 @@ fun FinanceScreen() {
     var form by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Item?>(null) }
     var removing by remember { mutableStateOf<Item?>(null) }
-    var settings by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var calendar by remember { mutableStateOf(false) }
+    var selectedDay by remember { mutableStateOf<Int?>(null) }
+    val export = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) runCatching { requireNotNull(c.contentResolver.openOutputStream(uri)).use { it.write(Store.encode(records).toByteArray()) } }.onFailure { error = "خطا در پشتیبان‌گیری" }
+    }
+    var restoreText by remember { mutableStateOf<String?>(null) }
+    val restore = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) runCatching {
+            val bytes = requireNotNull(c.contentResolver.openInputStream(uri)).use { it.readNBytes(8 * 1024 * 1024 + 1) }
+            require(bytes.size <= 8 * 1024 * 1024)
+            val text = bytes.decodeToString()
+            Store.decode(text)
+            restoreText = text
+        }.onFailure { error = "فایل پشتیبان نامعتبر است" }
+    }
+    var settings by remember { mutableStateOf(false) }
     val balance = Installments.balance(records, month)
     fun move(delta: Int) {
         val n = month.monthIndex + delta
-        if (n / 12 in 1300..1470) month = J(n / 12, n % 12 + 1, 1)
+        if (n / 12 in 1300..1470) { month = J(n / 12, n % 12 + 1, 1); selectedDay = null }
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF006B58), surface = Color(0xFFF7FAF8))) {
@@ -40,7 +55,7 @@ fun FinanceScreen() {
                     item {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             TextButton(onClick = { move(-1) }) { Text("ماه قبل") }
-                            Text(fa("${month.y} / ${month.m}"))
+                            TextButton(onClick = { calendar = !calendar }) { Text(fa("${month.y} / ${month.m}")) }
                             TextButton(onClick = { move(1) }) { Text("ماه بعد") }
                         }
                     }
@@ -55,8 +70,35 @@ fun FinanceScreen() {
                             }
                         }
                     }
+                    if (calendar) item {
+                        val first = (Jalali.toDate(month).dayOfWeek.value + 1) % 7
+                        val days = Jalali.length(month.y, month.m)
+                        val dueDays = Installments.monthly(records, month).filter { it.paidAt == null }.map { it.date.d }.toSet()
+                        Column {
+                            Row(Modifier.fillMaxWidth()) { listOf("ش","ی","د","س","چ","پ","ج").forEach { Text(it, Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
+                            repeat((first + days + 6) / 7) { week ->
+                                Row(Modifier.fillMaxWidth()) {
+                                    repeat(7) { col ->
+                                        val day = week * 7 + col - first + 1
+                                        if (day in 1..days) {
+                                            Surface(onClick = { selectedDay = if (selectedDay == day) null else day }, modifier = Modifier.weight(1f).padding(2.dp), color = if (selectedDay == day) Color(0xFFB9E6D3) else MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small) {
+                                                Text(fa(day.toString()), Modifier.padding(vertical = 10.dp), color = if (day in dueDays) Color(0xFFB3261E) else MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                            }
+                                        } else Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                            TextButton(onClick = { selectedDay = null }) { Text("نمایش همه اقساط ماه") }
+                        }
+                    }
+                    item {
+                        Row {
+                            TextButton(onClick = { export.launch("mali-backup.json") }) { Text("پشتیبان‌گیری") }
+                            TextButton(onClick = { restore.launch(arrayOf("application/json", "text/plain")) }) { Text("بازیابی") }
+                        }
+                    }
                     if (Installments.monthly(records, month).isEmpty()) item { Text("قسطی برای این ماه ثبت نشده است.") }
-                    items(Installments.monthly(records, month), key = { it.id }) { record ->
+                    items(Installments.monthly(records, month).filter { selectedDay == null || it.date.d == selectedDay }, key = { it.id }) { record ->
                         val paid = record.paidAt != null
                         Card {
                             Column(Modifier.fillMaxWidth().padding(12.dp)) {
@@ -124,6 +166,9 @@ fun FinanceScreen() {
                 } }, confirmButton = { TextButton(onClick = {
                     runCatching { Reminders.setTime(c, requireNotNull(number(hour)).toInt(), requireNotNull(number(minute)).toInt()) }.onSuccess { settings = false }.onFailure { error = "ساعت نامعتبر" }
                 }) { Text("ذخیره") } }, dismissButton = { TextButton(onClick = { settings = false }) { Text("انصراف") } })
+            }
+            restoreText?.let { backup ->
+                AlertDialog(onDismissRequest = { restoreText = null }, title = { Text("جایگزینی اطلاعات؟") }, text = { Text("اطلاعات فعلی با محتوای فایل پشتیبان جایگزین می‌شود.") }, confirmButton = { TextButton(onClick = { runCatching { Store.update(c) { Store.decode(backup) } }.onFailure { error = "خطا در بازیابی" }; restoreText = null }) { Text("بازیابی") } }, dismissButton = { TextButton(onClick = { restoreText = null }) { Text("انصراف") } })
             }
             if (error.isNotEmpty()) AlertDialog(onDismissRequest = { error = "" }, title = { Text(error) }, confirmButton = { TextButton(onClick = { error = "" }) { Text("باشه") } })
         }
