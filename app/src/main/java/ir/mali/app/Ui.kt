@@ -157,7 +157,7 @@ fun FinanceScreen() {
                         Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
                             Column(Modifier.fillMaxWidth().padding(10.dp).animateContentSize()) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { MaliIcon("bank"); Spacer(Modifier.width(8.dp)); Text(record.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { BankMark(record.bank); Spacer(Modifier.width(8.dp)); Text(record.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                     Text(if (paid) "پرداخت شد" else "پرداخت نشده", color = if (paid) Color(0xFF08783E) else Color(0xFFB3261E))
                                 }
                                 Text(record.bank + "  •  " + dateText(record.date), style = MaterialTheme.typography.labelMedium, color = Color(0xFF65756E))
@@ -268,16 +268,10 @@ private fun LoanSummary(group: List<Item>) {
     val first = group.first()
     val total = group.sumOf { it.amount }
     val paid = group.filter { it.paidAt != null }.sumOf { it.amount }
-    val tint = when {
-        first.bank.contains("ملت") -> Color(0xFFB3261E)
-        first.bank.contains("رسالت") -> Color(0xFF007A9E)
-        first.bank.contains("مهر") -> Color(0xFF548B32)
-        first.bank.contains("ملی") -> Color(0xFF936B16)
-        else -> Color(0xFF006B58)
-    }
+    val tint = bankTint(first.bank)
     Card(colors = CardDefaults.cardColors(containerColor = tint.copy(alpha = .09f))) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { MaliIcon("bank", tint); Spacer(Modifier.width(8.dp)); Text(first.bank, color = tint, style = MaterialTheme.typography.titleMedium) }
+            Row(verticalAlignment = Alignment.CenterVertically) { BankMark(first.bank); Spacer(Modifier.width(8.dp)); Text(first.bank, color = tint, style = MaterialTheme.typography.titleMedium) }
             Text(first.title)
             Text("مانده: " + money(total - paid), style = MaterialTheme.typography.titleMedium)
             Text(rial(total - paid), style = MaterialTheme.typography.labelSmall)
@@ -339,5 +333,18 @@ private fun MonthlyCharts(records: List<Item>, month: J) {
                 listOf(1,5,10,15,20,25,days).distinct().forEach { Text(fa(it.toString()), style = MaterialTheme.typography.labelSmall) }
             }
         }
+    }
+}
+
+private fun bankTint(bank: String): Color {
+    val colors = listOf("ملت" to 0xFFB3261E, "رسالت" to 0xFF007A9E, "مهر" to 0xFF548B32, "ملی" to 0xFF936B16, "تجارت" to 0xFF2455A4, "صادرات" to 0xFF214A9A, "سپه" to 0xFFB65A17, "مسکن" to 0xFFC75B22, "کشاورزی" to 0xFF527C29, "رفاه" to 0xFF245A9C, "پاسارگاد" to 0xFF9A761B, "سامان" to 0xFF087D9D, "پارسیان" to 0xFF9B3A35, "اقتصاد نوین" to 0xFF72519C, "شهر" to 0xFFB63B44, "آینده" to 0xFF855D30, "دی" to 0xFF137D9B, "سینا" to 0xFF345D9C, "کارآفرین" to 0xFF23774D, "پست بانک" to 0xFF33814B)
+    return Color(colors.firstOrNull { bank.contains(it.first) }?.second ?: 0xFF006B58)
+}
+
+@Composable
+private fun BankMark(bank: String) {
+    val tint = bankTint(bank)
+    Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = .12f)), contentAlignment = Alignment.Center) {
+        MaliIcon("bank", tint)
     }
 }
