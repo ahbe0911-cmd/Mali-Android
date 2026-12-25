@@ -67,7 +67,10 @@ fun FinanceScreen() {
                                 Text(money(balance.remaining), style = MaterialTheme.typography.headlineSmall)
                                 Text(rial(balance.remaining), style = MaterialTheme.typography.bodySmall)
                                 Spacer(Modifier.height(8.dp))
-                                Text("کل: " + money(balance.total) + " | پرداخت: " + money(balance.paid))
+                                Text("کل: " + money(balance.total))
+                                Text(rial(balance.total), style = MaterialTheme.typography.bodySmall)
+                                Text("پرداخت: " + money(balance.paid))
+                                Text(rial(balance.paid), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -137,6 +140,15 @@ fun FinanceScreen() {
                         number(amount)?.takeIf { it in 1..1_000_000_000_000L }?.let { Text(rial(it)) }
                         if (target == null) {
                             OutlinedTextField(bank, { bank = it }, label = { Text("بانک") }, singleLine = true)
+                            var bankMenu by remember { mutableStateOf(false) }
+                            Box {
+                                TextButton(onClick = { bankMenu = true }) { Text("انتخاب بانک") }
+                                DropdownMenu(expanded = bankMenu, onDismissRequest = { bankMenu = false }) {
+                                    listOf("ملی","ملت","تجارت","صادرات","سپه","مسکن","کشاورزی","رفاه","رسالت","مهر ایران","پاسارگاد","سامان","پارسیان","اقتصاد نوین","شهر","آینده","دی","سینا","کارآفرین","پست بانک").forEach { name ->
+                                        DropdownMenuItem(text = { Text("بانک " + name) }, onClick = { bank = "بانک " + name; bankMenu = false })
+                                    }
+                                }
+                            }
                             OutlinedTextField(date, { date = it }, label = { Text("تاریخ شمسی سال/ماه/روز") }, singleLine = true)
                             OutlinedTextField(count, { count = it }, label = { Text("تعداد ماه") }, singleLine = true)
                         } else Row { Checkbox(future, { future = it }); Text("اقساط آینده نیز تغییر کنند") }
