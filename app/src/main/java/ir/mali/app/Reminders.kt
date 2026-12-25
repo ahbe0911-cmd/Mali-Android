@@ -26,8 +26,12 @@ object Reminders {
         if (!daily.isAfter(now)) daily = daily.plusDays(1)
         val next = (times + daily).minOrNull() ?: daily
         val pi = PendingIntent.getBroadcast(c, 1, Intent(c, ReminderReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        if (alarm.canScheduleExactAlarms()) alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), pi)
-        else alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), pi)
+        try {
+            if (alarm.canScheduleExactAlarms()) alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), pi)
+            else alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), pi)
+        } catch (_: SecurityException) {
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), pi)
+        }
     }
     fun setItemTime(c: Context, id: Long, hour: Int, minute: Int) {
         require(hour in 0..23 && minute in 0..59)
@@ -72,7 +76,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 Installments.setPaid(context, id, true)
                 context.getSystemService(NotificationManager::class.java).cancel(id.toString(), id.hashCode())
             }
-        } else if (intent.action == null) Reminders.notifyDue(context)
+        } else Reminders.notifyDue(context)
         Reminders.schedule(context)
     }
 }
