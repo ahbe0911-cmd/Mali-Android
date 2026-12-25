@@ -30,9 +30,7 @@ class MainActivity : ComponentActivity() {
   enabled.value = prefs.getBoolean("lock", false)
   unlocked.value = !enabled.value
   Store.load(this)
-  if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-   requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 101)
-  }
+  Reminders.ensureChannel(this)
   Reminders.schedule(this)
   setContent {
    if (unlocked.value) FinanceScreen()
@@ -44,6 +42,51 @@ class MainActivity : ComponentActivity() {
     }
    }
   }
+  if (!getSharedPreferences("reminder_setup", MODE_PRIVATE).getBoolean("introduced", false) || !getSystemService(android.app.AlarmManager::class.java).canScheduleExactAlarms() || !getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) {
+   window.decorView.post { showReminderSetup() }
+  }
+ }
+ fun showReminderSetup() {
+  val notifications = getSystemService(android.app.NotificationManager::class.java)
+  val alarms = getSystemService(android.app.AlarmManager::class.java)
+  Reminders.ensureChannel(this)
+  val channel = notifications.getNotificationChannel(Reminders.CHANNEL)
+  val labels = arrayOf(
+   "اعلان‌ها: " + if (notifications.areNotificationsEnabled()) "فعال" else "نیازمند مجوز",
+   "آلارم دقیق: " + if (alarms.canScheduleExactAlarms()) "فعال" else "نیازمند مجوز",
+   "صدای زنگ، لرزش و اعلان شناور",
+   "نمایش اعلان روی صفحه قفل",
+   "تنظیمات باتری و اجرای پس‌زمینه",
+   "آزمایش صدای اعلان"
+  )
+  android.app.AlertDialog.Builder(this).setTitle("راه‌اندازی یادآوری مالی").setItems(labels) { _, which ->
+   when (which) {
+    0 -> if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED && !getSharedPreferences("reminder_setup", MODE_PRIVATE).getBoolean("asked", false)) {
+      getSharedPreferences("reminder_setup", MODE_PRIVATE).edit().putBoolean("asked", true).apply()
+      requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 101)
+    } else openSetting(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+    1 -> openSetting(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:" + packageName)))
+    2 -> openSetting(android.content.Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, Reminders.CHANNEL))
+    3 -> openSetting(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+    4 -> openSetting(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + packageName)))
+    5 -> {
+     if (notifications.areNotificationsEnabled()) notifications.notify(999, android.app.Notification.Builder(this, Reminders.CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("آزمایش یادآوری مالی").setContentText("صدای یادآوری اقساط").setAutoCancel(true).build())
+     else android.widget.Toast.makeText(this, "ابتدا اعلان‌ها را فعال کنید", android.widget.Toast.LENGTH_LONG).show()
+     window.decorView.post { showReminderSetup() }
+    }
+   }
+  }.setPositiveButton("پایان") { _, _ -> getSharedPreferences("reminder_setup", MODE_PRIVATE).edit().putBoolean("introduced", true).apply(); Reminders.schedule(this) }.show()
+ }
+ private fun openSetting(intent: android.content.Intent) {
+  runCatching { startActivityForResult(intent, 102) }.onFailure { android.widget.Toast.makeText(this, "این تنظیم را از تنظیمات گوشی باز کنید", android.widget.Toast.LENGTH_LONG).show() }
+ }
+ override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+  super.onActivityResult(requestCode, resultCode, data)
+  if (requestCode == 102) { Reminders.schedule(this); window.decorView.post { showReminderSetup() } }
+ }
+ override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+  super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+  if (requestCode == 101) { Reminders.schedule(this); window.decorView.post { showReminderSetup() } }
  }
  override fun onStart() {
   super.onStart()
