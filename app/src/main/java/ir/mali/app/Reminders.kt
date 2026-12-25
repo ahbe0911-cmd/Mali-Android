@@ -9,6 +9,7 @@ import java.time.LocalDate
 
 object Reminders {
     const val CHANNEL = "installments_alarm_v2"
+    fun fullScreen(c: Context, id: Int): PendingIntent = PendingIntent.getActivity(c, id, Intent(c, AlarmActivity::class.java).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     fun ensureChannel(c: Context) {
         val channel = NotificationChannel(CHANNEL, "زنگ سررسید اقساط", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "یادآوری صوتی اقساط در زمان تعیین‌شده"
@@ -73,7 +74,7 @@ object Reminders {
             manager.notify(item.id.toString(), id, Notification.Builder(c, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(item.title)
                 .setContentText(money(item.amount)).setContentIntent(open).setAutoCancel(true)
-                .setCategory(Notification.CATEGORY_REMINDER).setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setFullScreenIntent(fullScreen(c, id), true).setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setPublicVersion(Notification.Builder(c, CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("یادآوری مالی").setContentText("یک قسط سررسید شده است").build())
                 .addAction(Notification.Action.Builder(null, "پرداخت شد", paid).setAuthenticationRequired(true).build()).build())
         }
@@ -84,7 +85,7 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == "ir.mali.app.TEST") {
             Reminders.ensureChannel(context)
-            context.getSystemService(NotificationManager::class.java).notify(999, Notification.Builder(context, Reminders.CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("آزمایش آلارم مالی").setContentText("یادآوری آزمایشی ۱۵ ثانیه‌ای").setVisibility(Notification.VISIBILITY_PUBLIC).setAutoCancel(true).build())
+            context.getSystemService(NotificationManager::class.java).notify(999, Notification.Builder(context, Reminders.CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info).setFullScreenIntent(Reminders.fullScreen(context, 999), true).setCategory(Notification.CATEGORY_ALARM).setContentTitle("آزمایش آلارم مالی").setContentText("یادآوری آزمایشی ۱۵ ثانیه‌ای").setVisibility(Notification.VISIBILITY_PUBLIC).setAutoCancel(true).build())
             return
         }
         if (intent.action == "ir.mali.app.PAID") {
