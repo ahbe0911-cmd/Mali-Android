@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
     1 -> openSetting(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, android.net.Uri.parse("package:" + packageName)))
     2 -> openSetting(android.content.Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, Reminders.CHANNEL))
     3 -> openSetting(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
-    4 -> openSetting(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + packageName)))
+    4 -> batterySettings()
     5 -> {
      if (notifications.areNotificationsEnabled()) notifications.notify(999, android.app.Notification.Builder(this, Reminders.CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("آزمایش یادآوری مالی").setContentText("صدای یادآوری اقساط").setAutoCancel(true).build())
      else android.widget.Toast.makeText(this, "ابتدا اعلان‌ها را فعال کنید", android.widget.Toast.LENGTH_LONG).show()
@@ -76,6 +76,17 @@ class MainActivity : ComponentActivity() {
     }
    }
   }.setPositiveButton("پایان") { _, _ -> getSharedPreferences("reminder_setup", MODE_PRIVATE).edit().putBoolean("introduced", true).apply(); Reminders.schedule(this) }.show()
+ }
+ fun batterySettings() {
+  openSetting(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+ }
+ fun testAlarm() {
+  val manager = getSystemService(android.app.AlarmManager::class.java)
+  if (!manager.canScheduleExactAlarms() || !getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) { showReminderSetup(); return }
+  val intent = android.content.Intent(this, ReminderReceiver::class.java).setAction("ir.mali.app.TEST")
+  val pending = android.app.PendingIntent.getBroadcast(this, 999, intent, android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+  manager.setExactAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, android.os.SystemClock.elapsedRealtime() + 15000L, pending)
+  android.widget.Toast.makeText(this, "تا ۱۵ ثانیه دیگر؛ صفحه گوشی را قفل کنید", android.widget.Toast.LENGTH_LONG).show()
  }
  private fun openSetting(intent: android.content.Intent) {
   runCatching { startActivityForResult(intent, 102) }.onFailure { android.widget.Toast.makeText(this, "این تنظیم را از تنظیمات گوشی باز کنید", android.widget.Toast.LENGTH_LONG).show() }
