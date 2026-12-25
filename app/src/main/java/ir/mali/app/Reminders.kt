@@ -1,0 +1,57 @@
+package ir.mali.app
+
+import android.Manifest
+import android.app.*
+import android.content.*
+import android.content.pm.PackageManager
+import java.time.ZonedDateTime
+import java.time.LocalDate
+
+object Reminders {
+    private const val CHANNEL = "installments"
+    fun schedule(c: Context) {
+        val prefs = c.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+        val now = ZonedDateTime.now(ZONE)
+        var next = now.withHour(prefs.getInt("hour", 9)).withMinute(prefs.getInt("minute", 0)).withSecond(0).withNano(0)
+        if (!next.isAfter(now)) next = next.plusDays(1)
+        val alarm = c.getSystemService(AlarmManager::class.java)
+        val pi = PendingIntent.getBroadcast(c, 1, Intent(c, ReminderReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        if (alarm.canScheduleExactAlarms()) alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), pi)
+        else alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), pi)
+    }
+    fun setTime(c: Context, hour: Int, minute: Int) {
+        require(hour in 0..23 && minute in 0..59)
+        c.getSharedPreferences("reminders", Context.MODE_PRIVATE).edit().putInt("hour", hour).putInt("minute", minute).apply()
+        schedule(c)
+    }
+    fun notifyDue(c: Context) {
+        Store.load(c)
+        val manager = c.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "یادآوری اقساط", NotificationManager.IMPORTANCE_HIGH))
+        if (c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val date = LocalDate.now(ZONE).toEpochDay()
+        Store.items.value.filter { it.paidAt == null && it.due <= date }.forEach { item ->
+            val id = item.id.hashCode()
+            val open = PendingIntent.getActivity(c, id, Intent(c, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val action = Intent(c, ReminderReceiver::class.java).setAction("ir.mali.app.PAID").putExtra("id", item.id).setData(android.net.Uri.parse("mali://paid/${item.id}"))
+            val paid = PendingIntent.getBroadcast(c, id, action, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            manager.notify(item.id.toString(), id, Notification.Builder(c, CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(item.title)
+                .setContentText(money(item.amount)).setContentIntent(open).setAutoCancel(true)
+                .addAction(Notification.Action.Builder(null, "پرداخت شد", paid).build()).build())
+        }
+    }
+}
+
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == "ir.mali.app.PAID") {
+            val id = intent.getLongExtra("id", -1)
+            if (id != -1L) {
+                Installments.setPaid(context, id, true)
+                context.getSystemService(NotificationManager::class.java).cancel(id.toString(), id.hashCode())
+            }
+        } else if (intent.action == null) Reminders.notifyDue(context)
+        Reminders.schedule(context)
+    }
+}
