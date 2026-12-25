@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
   super.onActivityResult(requestCode, resultCode, data)
   if (requestCode == 102) { Reminders.schedule(this); window.decorView.post { showReminderSetup() } }
  }
- override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+ override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
   super.onRequestPermissionsResult(requestCode, permissions, grantResults)
   if (requestCode == 101) { Reminders.schedule(this); window.decorView.post { showReminderSetup() } }
  }
