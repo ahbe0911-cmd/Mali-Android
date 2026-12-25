@@ -113,6 +113,7 @@ fun FinanceScreen() {
                             }
                         }
                     }
+                    if (tab == 0) item { MonthlyCharts(Installments.monthly(records, month), month) }
                     if (tab == 1) items(records.groupBy { it.series }.values.toList(), key = { "series_" + it.first().series }) { group ->
                         LoanSummary(group)
                     }
@@ -282,6 +283,61 @@ private fun LoanSummary(group: List<Item>) {
             Text(rial(total - paid), style = MaterialTheme.typography.labelSmall)
             LinearProgressIndicator(progress = { if (total == 0L) 0f else paid.toFloat()/total }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), color = tint)
             Text("پایان: " + dateText(group.maxBy { it.due }.date), style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun MonthlyCharts(records: List<Item>, month: J) {
+    val total = records.sumOf { it.amount }
+    val paid = records.filter { it.paidAt != null }.sumOf { it.amount }
+    val fraction by animateFloatAsState(if (total == 0L) 0f else paid.toFloat() / total, label = "donut")
+    val green = Color(0xFF009B70)
+    val red = Color(0xFFD94A50)
+    val days = Jalali.length(month.y, month.m)
+    val daily = (1..days).map { day -> records.filter { it.date.d == day } }
+    val maximum = daily.maxOfOrNull { list -> list.sumOf { it.amount } }?.coerceAtLeast(1L) ?: 1L
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("وضعیت پرداخت ماه", style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(100.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize().padding(8.dp)) {
+                        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(12.dp.toPx(), cap = StrokeCap.Round)
+                        drawArc(if (total == 0L) Color(0xFFE5EBE8) else red, -90f, 360f, false, style = stroke)
+                        if (fraction > 0f) drawArc(green, -90f, 360f * fraction, false, style = stroke)
+                    }
+                    Text(fa((fraction * 100).toInt().toString()) + "٪", style = MaterialTheme.typography.titleMedium)
+                }
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text("● پرداخت شده", color = green, style = MaterialTheme.typography.labelMedium)
+                    Text(money(paid), style = MaterialTheme.typography.labelMedium)
+                    Text(rial(paid), style = MaterialTheme.typography.labelSmall)
+                    Text("● پرداخت نشده", color = red, style = MaterialTheme.typography.labelMedium)
+                    Text(money(total - paid), style = MaterialTheme.typography.labelMedium)
+                    Text(rial(total - paid), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            HorizontalDivider()
+            Text("سررسیدهای ماه", style = MaterialTheme.typography.titleMedium)
+            Canvas(Modifier.fillMaxWidth().height(64.dp)) {
+                val step = size.width / days
+                daily.forEachIndexed { index, list ->
+                    val x = size.width - (index + .5f) * step
+                    val p = list.filter { it.paidAt != null }.sumOf { it.amount }.toFloat() / maximum
+                    val u = list.filter { it.paidAt == null }.sumOf { it.amount }.toFloat() / maximum
+                    if (p > 0f) drawLine(green, Offset(x,size.height), Offset(x,size.height*(1-p)), strokeWidth = step*.6f)
+                    if (u > 0f) drawLine(red, Offset(x,size.height*(1-p)), Offset(x,size.height*(1-p-u)), strokeWidth = step*.6f)
+                }
+                val current = Jalali.from(today())
+                if (current.monthIndex == month.monthIndex) {
+                    val x = size.width - (current.d - .5f) * step
+                    drawLine(Color(0xFF344A42), Offset(x,0f), Offset(x,size.height), strokeWidth = 1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5f,5f)))
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                listOf(1,5,10,15,20,25,days).distinct().forEach { Text(fa(it.toString()), style = MaterialTheme.typography.labelSmall) }
+            }
         }
     }
 }
