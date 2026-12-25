@@ -2,7 +2,7 @@ name: Android
 on: [push, workflow_dispatch]
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       KS_B64: ${{ secrets.MALI_KEYSTORE_BASE64 }}
     steps:
@@ -11,9 +11,23 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.11.1' }
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
-      - run: gradle testDebugUnitTest assembleDebug
+      - name: Verify Android SDK and install missing packages
+        shell: bash
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_HOME="$SDK"
+          export ANDROID_SDK_ROOT="$SDK"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          if [[ ! -f "$SDK/platforms/android-36/android.jar" || ! -x "$SDK/build-tools/35.0.0/aapt2" ]]; then
+            MANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+            test -x "$MANAGER"
+            "$MANAGER" --sdk_root="$SDK" "platforms;android-36" "build-tools;35.0.0"
+          fi
+          test -f "$SDK/platforms/android-36/android.jar"
+          test -x "$SDK/build-tools/35.0.0/aapt2"
+          gradle --version
+      - run: gradle --stacktrace testDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: mali-debug, path: app/build/outputs/apk/debug/app-debug.apk }
       - name: Signed release
