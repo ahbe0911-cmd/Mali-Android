@@ -20,6 +20,7 @@ object Reminders {
     }
     fun schedule(c: Context) {
         Store.load(c)
+        Installments.extendRecurring(c)
         val prefs = c.getSharedPreferences("reminders", Context.MODE_PRIVATE)
         val now = ZonedDateTime.now(ZONE)
         val date = now.toLocalDate().toEpochDay()
@@ -81,6 +82,11 @@ object Reminders {
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == "ir.mali.app.TEST") {
+            Reminders.ensureChannel(context)
+            context.getSystemService(NotificationManager::class.java).notify(999, Notification.Builder(context, Reminders.CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("آزمایش آلارم مالی").setContentText("یادآوری آزمایشی ۱۵ ثانیه‌ای").setVisibility(Notification.VISIBILITY_PUBLIC).setAutoCancel(true).build())
+            return
+        }
         if (intent.action == "ir.mali.app.PAID") {
             val id = intent.getLongExtra("id", -1)
             if (id != -1L) {
