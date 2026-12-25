@@ -27,6 +27,13 @@ jobs:
           test -f "$SDK/platforms/android-36/android.jar"
           test -x "$SDK/build-tools/35.0.0/aapt2"
           gradle --version
+      - name: Bundle Vazirmatn 33.003
+        run: |
+          mkdir -p app/src/main/res/font app/src/main/assets
+          BASE=https://raw.githubusercontent.com/rastikerdar/vazirmatn/v33.003
+          curl --fail --location --retry 3 "$BASE/fonts/ttf/Vazirmatn-Regular.ttf" -o app/src/main/res/font/vazirmatn.ttf
+          curl --fail --location --retry 3 "$BASE/fonts/ttf/Vazirmatn-Bold.ttf" -o app/src/main/res/font/vazirmatn_bold.ttf
+          curl --fail --location --retry 3 "$BASE/OFL.txt" -o app/src/main/assets/Vazirmatn-OFL.txt
       - run: gradle --stacktrace testDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: mali-debug, path: app/build/outputs/apk/debug/app-debug.apk }
