@@ -1,0 +1,131 @@
+package ir.mali.app
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+
+@Composable
+fun FinanceScreen() {
+    val c = LocalContext.current
+    val records by Store.items.collectAsState()
+    var month by remember { mutableStateOf(Jalali.from(today()).copy(d = 1)) }
+    var form by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Item?>(null) }
+    var removing by remember { mutableStateOf<Item?>(null) }
+    var settings by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val balance = Installments.balance(records, month)
+    fun move(delta: Int) {
+        val n = month.monthIndex + delta
+        if (n / 12 in 1300..1470) month = J(n / 12, n % 12 + 1, 1)
+    }
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF006B58), surface = Color(0xFFF7FAF8))) {
+            Scaffold(floatingActionButton = { FloatingActionButton(onClick = { editing = null; form = true }) { Text("+") } }) { padding ->
+                LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 90.dp, top = 12.dp)) {
+                    item {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("مالی", style = MaterialTheme.typography.headlineMedium)
+                            TextButton(onClick = { settings = true }) { Text("یادآوری") }
+                        }
+                    }
+                    item {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            TextButton(onClick = { move(-1) }) { Text("ماه قبل") }
+                            Text(fa("${month.y} / ${month.m}"))
+                            TextButton(onClick = { move(1) }) { Text("ماه بعد") }
+                        }
+                    }
+                    item {
+                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFE0F2EA))) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                                Text("مانده اقساط ماه")
+                                Text(money(balance.remaining), style = MaterialTheme.typography.headlineSmall)
+                                Text(rial(balance.remaining), style = MaterialTheme.typography.bodySmall)
+                                Spacer(Modifier.height(8.dp))
+                                Text("کل: " + money(balance.total) + " | پرداخت: " + money(balance.paid))
+                            }
+                        }
+                    }
+                    if (Installments.monthly(records, month).isEmpty()) item { Text("قسطی برای این ماه ثبت نشده است.") }
+                    items(Installments.monthly(records, month), key = { it.id }) { record ->
+                        val paid = record.paidAt != null
+                        Card {
+                            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(record.title, style = MaterialTheme.typography.titleMedium)
+                                    Text(if (paid) "پرداخت شد" else "پرداخت نشده", color = if (paid) Color(0xFF08783E) else Color(0xFFB3261E))
+                                }
+                                Text(record.bank + "  •  " + dateText(record.date))
+                                Text(money(record.amount), style = MaterialTheme.typography.titleMedium)
+                                Text(rial(record.amount), style = MaterialTheme.typography.bodySmall)
+                                Row {
+                                    TextButton(onClick = { runCatching { Installments.setPaid(c, record.id, !paid) }.onFailure { error = "خطا در ذخیره" } }) { Text(if (paid) "لغو پرداخت" else "ثبت پرداخت") }
+                                    TextButton(onClick = { editing = record; form = true }) { Text("ویرایش") }
+                                    TextButton(onClick = { removing = record }) { Text("حذف") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (form) {
+                val target = editing
+                var title by remember { mutableStateOf(target?.title ?: "") }
+                var bank by remember { mutableStateOf(target?.bank ?: "") }
+                var amount by remember { mutableStateOf(target?.amount?.toString() ?: "") }
+                var date by remember { mutableStateOf(dateText(target?.date ?: Jalali.from(today()))) }
+                var count by remember { mutableStateOf("1") }
+                var future by remember { mutableStateOf(false) }
+                var invalid by remember { mutableStateOf(false) }
+                AlertDialog(onDismissRequest = { form = false }, title = { Text(if (target == null) "ثبت قسط" else "ویرایش قسط") }, text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(title, { title = it }, label = { Text("عنوان") }, singleLine = true)
+                        OutlinedTextField(amount, { amount = it }, label = { Text("مبلغ تومان") }, singleLine = true)
+                        number(amount)?.takeIf { it in 1..1_000_000_000_000L }?.let { Text(rial(it)) }
+                        if (target == null) {
+                            OutlinedTextField(bank, { bank = it }, label = { Text("بانک") }, singleLine = true)
+                            OutlinedTextField(date, { date = it }, label = { Text("تاریخ شمسی سال/ماه/روز") }, singleLine = true)
+                            OutlinedTextField(count, { count = it }, label = { Text("تعداد ماه") }, singleLine = true)
+                        } else Row { Checkbox(future, { future = it }); Text("اقساط آینده نیز تغییر کنند") }
+                        if (invalid) Text("اطلاعات را بررسی کنید", color = MaterialTheme.colorScheme.error)
+                    }
+                }, confirmButton = { TextButton(onClick = {
+                    runCatching {
+                        val value = requireNotNull(number(amount))
+                        if (target == null) {
+                            val p = date.split("/").map { requireNotNull(number(it)).toInt() }
+                            require(p.size == 3)
+                            Installments.add(c, title, bank, value, J(p[0], p[1], p[2]), requireNotNull(number(count)).toInt())
+                        } else Installments.change(c, target.id, title, value, future)
+                    }.onSuccess { form = false }.onFailure { invalid = true }
+                }) { Text("ذخیره") } }, dismissButton = { TextButton(onClick = { form = false }) { Text("انصراف") } })
+            }
+            removing?.let { record ->
+                AlertDialog(onDismissRequest = { removing = null }, title = { Text("حذف قسط؟") }, text = { Text(record.title) },
+                    confirmButton = { TextButton(onClick = { runCatching { Installments.remove(c, record.id) }.onFailure { error = "خطا در حذف" }; removing = null }) { Text("حذف همین قسط") } },
+                    dismissButton = { TextButton(onClick = { removing = null }) { Text("انصراف") } })
+            }
+            if (settings) {
+                val prefs = c.getSharedPreferences("reminders", 0)
+                var hour by remember { mutableStateOf(prefs.getInt("hour", 9).toString()) }
+                var minute by remember { mutableStateOf(prefs.getInt("minute", 0).toString()) }
+                AlertDialog(onDismissRequest = { settings = false }, title = { Text("ساعت یادآوری") }, text = { Column {
+                    OutlinedTextField(hour, { hour = it }, label = { Text("ساعت") })
+                    OutlinedTextField(minute, { minute = it }, label = { Text("دقیقه") })
+                } }, confirmButton = { TextButton(onClick = {
+                    runCatching { Reminders.setTime(c, requireNotNull(number(hour)).toInt(), requireNotNull(number(minute)).toInt()) }.onSuccess { settings = false }.onFailure { error = "ساعت نامعتبر" }
+                }) { Text("ذخیره") } }, dismissButton = { TextButton(onClick = { settings = false }) { Text("انصراف") } })
+            }
+            if (error.isNotEmpty()) AlertDialog(onDismissRequest = { error = "" }, title = { Text(error) }, confirmButton = { TextButton(onClick = { error = "" }) { Text("باشه") } })
+        }
+    }
+}
