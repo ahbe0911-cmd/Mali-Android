@@ -53,7 +53,7 @@ object Store {
         list.forEach {
             array.put(JSONObject().put("id", it.id).put("series", it.series).put("title", it.title)
                 .put("bank", it.bank).put("amount", it.amount).put("due", it.due)
-                .put("paidAt", it.paidAt ?: JSONObject.NULL))
+                .put("paidAt", it.paidAt ?: JSONObject.NULL).put("repeatDay", it.repeatDay))
         }
         return JSONObject().put("version", 1).put("items", array).toString()
     }
@@ -65,7 +65,7 @@ object Store {
         val list = List(a.length()) { i ->
             val o = a.getJSONObject(i)
             Item(o.getLong("id"), o.getLong("series"), o.getString("title"), o.getString("bank"),
-                o.getLong("amount"), o.getLong("due"), if (o.isNull("paidAt")) null else o.getLong("paidAt"))
+                o.getLong("amount"), o.getLong("due"), if (o.isNull("paidAt")) null else o.getLong("paidAt"), o.optInt("repeatDay", 0))
         }
         validate(list)
         return list
