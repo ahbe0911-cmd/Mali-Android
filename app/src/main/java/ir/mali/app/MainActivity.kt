@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
+  Store.load(this)
   setContent { MaterialTheme { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("مالی") } } }
  }
 }
