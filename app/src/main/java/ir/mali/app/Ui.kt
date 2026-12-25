@@ -137,22 +137,47 @@ fun FinanceScreen() {
                     if (calendar && (tab == 0 || tab == 2)) item {
                         val first = (Jalali.toDate(month).dayOfWeek.value + 1) % 7
                         val days = Jalali.length(month.y, month.m)
-                        val dueDays = Installments.monthly(records, month).filter { it.paidAt == null }.map { it.date.d }.toSet()
-                        Column {
+                        val monthRecords = Installments.monthly(records, month)
+                        val dueDays = monthRecords.filter { it.paidAt == null }.map { it.date.d }.toSet()
+                        val current = Jalali.from(today())
+                        val selectedRecords = monthRecords.filter { selectedDay == null || it.date.d == selectedDay }
+                        val remaining = selectedRecords.filter { it.paidAt == null }.sumOf { it.amount }
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface).padding(10.dp)) {
+                            Text(if (selectedDay == null) "مانده سررسیدهای ماه" else "مانده سررسید روز " + fa(selectedDay.toString()), style = MaterialTheme.typography.labelMedium)
+                            Text(money(remaining), style = MaterialTheme.typography.titleMedium)
+                            Text(rial(remaining), style = MaterialTheme.typography.labelSmall)
+                            Spacer(Modifier.height(8.dp))
                             Row(Modifier.fillMaxWidth()) { listOf("ش","ی","د","س","چ","پ","ج").forEach { Text(it, Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
                             repeat((first + days + 6) / 7) { week ->
                                 Row(Modifier.fillMaxWidth()) {
                                     repeat(7) { col ->
                                         val day = week * 7 + col - first + 1
                                         if (day in 1..days) {
-                                            Surface(onClick = { selectedDay = if (selectedDay == day) null else day }, modifier = Modifier.weight(1f).padding(2.dp), color = if (selectedDay == day) Color(0xFFB9E6D3) else MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small) {
-                                                Text(fa(day.toString()), Modifier.padding(vertical = 10.dp), color = if (day in dueDays) Color(0xFFB3261E) else MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                            Surface(onClick = { selectedDay = if (selectedDay == day) null else day }, modifier = Modifier.weight(1f).padding(2.dp), color = if (selectedDay == day) Color(0xFFB9E6D3) else if (current.monthIndex == month.monthIndex && current.d == day) Color(0xFFE0F2EA) else MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small) {
+                                                Column(Modifier.height(46.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                                    Text(fa(day.toString()), color = if (day in dueDays) Color(0xFFB3261E) else MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium)
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                        monthRecords.filter { it.date.d == day }.distinctBy { it.bank }.take(4).forEach { record ->
+                                                            Box(Modifier.size(5.dp).clip(RoundedCornerShape(50)).background(bankTint(record.bank)))
+                                                        }
+                                                    }
+                                                }
                                             }
                                         } else Spacer(Modifier.weight(1f))
                                     }
                                 }
                             }
-                            TextButton(onClick = { selectedDay = null }) { Text("نمایش همه اقساط ماه") }
+                            Row {
+                                TextButton(onClick = { selectedDay = null }) { Text("همه ماه") }
+                                TextButton(onClick = { month = current.copy(d = 1); selectedDay = current.d }) { Text("امروز") }
+                            }
+                            monthRecords.distinctBy { it.bank }.forEach { record ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(bankTint(record.bank)))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(record.bank.ifBlank { "بدون بانک" }, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
                         }
                     }
                     if (tab == 0 || tab == 2) item { Text("اقساط ماه", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 4.dp)) }
