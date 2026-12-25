@@ -8,7 +8,16 @@ import java.time.ZonedDateTime
 import java.time.LocalDate
 
 object Reminders {
-    private const val CHANNEL = "installments"
+    const val CHANNEL = "installments_alarm_v2"
+    fun ensureChannel(c: Context) {
+        val channel = NotificationChannel(CHANNEL, "زنگ سررسید اقساط", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "یادآوری صوتی اقساط در زمان تعیین‌شده"
+            enableVibration(true)
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM), android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+        }
+        c.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
     fun schedule(c: Context) {
         Store.load(c)
         val prefs = c.getSharedPreferences("reminders", Context.MODE_PRIVATE)
@@ -46,7 +55,7 @@ object Reminders {
     fun notifyDue(c: Context) {
         Store.load(c)
         val manager = c.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "یادآوری اقساط", NotificationManager.IMPORTANCE_HIGH))
+        ensureChannel(c)
         if (c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val date = LocalDate.now(ZONE).toEpochDay()
         val prefs = c.getSharedPreferences("reminders", Context.MODE_PRIVATE)
@@ -63,7 +72,9 @@ object Reminders {
             manager.notify(item.id.toString(), id, Notification.Builder(c, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(item.title)
                 .setContentText(money(item.amount)).setContentIntent(open).setAutoCancel(true)
-                .addAction(Notification.Action.Builder(null, "پرداخت شد", paid).build()).build())
+                .setCategory(Notification.CATEGORY_REMINDER).setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPublicVersion(Notification.Builder(c, CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("یادآوری مالی").setContentText("یک قسط سررسید شده است").build())
+                .addAction(Notification.Action.Builder(null, "پرداخت شد", paid).setAuthenticationRequired(true).build()).build())
         }
     }
 }
