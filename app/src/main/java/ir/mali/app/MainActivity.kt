@@ -57,7 +57,8 @@ class MainActivity : ComponentActivity() {
    "صدای زنگ، لرزش و اعلان شناور",
    "نمایش اعلان روی صفحه قفل",
    "تنظیمات باتری و اجرای پس‌زمینه",
-   "آزمایش صدای اعلان"
+   "آزمایش صدای اعلان",
+   "نمایش تمام‌صفحه روی قفل: " + if (notifications.canUseFullScreenIntent()) "فعال" else "نیازمند مجوز"
   )
   android.app.AlertDialog.Builder(this).setTitle("راه‌اندازی یادآوری مالی").setItems(labels) { _, which ->
    when (which) {
@@ -69,6 +70,7 @@ class MainActivity : ComponentActivity() {
     2 -> openSetting(android.content.Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, Reminders.CHANNEL))
     3 -> openSetting(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
     4 -> batterySettings()
+    6 -> openSetting(android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, android.net.Uri.parse("package:" + packageName)))
     5 -> {
      if (notifications.areNotificationsEnabled()) notifications.notify(999, android.app.Notification.Builder(this, Reminders.CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("آزمایش یادآوری مالی").setContentText("صدای یادآوری اقساط").setAutoCancel(true).build())
      else android.widget.Toast.makeText(this, "ابتدا اعلان‌ها را فعال کنید", android.widget.Toast.LENGTH_LONG).show()
@@ -82,7 +84,7 @@ class MainActivity : ComponentActivity() {
  }
  fun testAlarm() {
   val manager = getSystemService(android.app.AlarmManager::class.java)
-  if (!manager.canScheduleExactAlarms() || !getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) { showReminderSetup(); return }
+  if (!getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent() || !manager.canScheduleExactAlarms() || !getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) { showReminderSetup(); return }
   val intent = android.content.Intent(this, ReminderReceiver::class.java).setAction("ir.mali.app.TEST")
   val pending = android.app.PendingIntent.getBroadcast(this, 999, intent, android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
   manager.setExactAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, android.os.SystemClock.elapsedRealtime() + 15000L, pending)
